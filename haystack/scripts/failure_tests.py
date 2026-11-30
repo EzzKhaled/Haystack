@@ -139,7 +139,9 @@ def main():
         start_and_wait(victim)
         assert web_ok(base)
         st = store_stats(victim)
-        rebuilt = st["Keys"] >= before_keys - 0 and all(needle_present(victim, p, "full") for p in live[1:6])
+        # live[0] is the photo deleted during the outage; every other photo that existed before the kill must be served
+        # by the restarted store, i.e. its index was rebuilt from the volume files (key count can differ: deletes/repairs run meanwhile)
+        rebuilt = all(needle_present(victim, p, s) for p in live[1:] for s in ("full", "thumb"))
         say("   waiting for background repair ...")
         repaired = wait_until(lambda: all(needle_present(victim, p, "full") and needle_present(victim, p, "thumb")
                                           for p in during), 90, 1.0)
@@ -147,7 +149,7 @@ def main():
         under = metrics(base).get("haystack_under_replicated_photos", -1)
         record("kill one store", reads_ok and rebuilt and repaired and purged,
                f"reads during outage {ok}/{total} (slowest {worst * 1000:.0f} ms), index rebuilt={rebuilt} "
-               f"({st['Keys']} keys in {st['RebuildSeconds']:.3f}s), missed writes repaired={repaired}, "
+               f"({before_keys} keys before the kill, {st['Keys']} after restart, rebuild {st['RebuildSeconds']:.3f}s), missed writes repaired={repaired}, "
                f"missed delete applied={purged}, under-replicated now={int(under)}")
         live = [p for p in live if p != victim_del] + during
         baseline = snapshot(base, live)
