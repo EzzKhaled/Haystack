@@ -1,0 +1,7 @@
+# Laptop A: the app resolves the name "store2" to laptop B's address (Tailscale IP or LAN IP).
+#   export LAPTOP_B_IP=100.x.y.z
+#   docker compose -f docker-compose.yml -f deploy/laptop-a.override.yml up -d --build --no-deps \
+#       nginx app cache1 dir_cache directory store1 prometheus grafana
+services:
+  app:
+    extra_hosts: ["store2:${LAPTOP_B_IP:?set LAPTOP_B_IP}"]

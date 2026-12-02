@@ -1,0 +1,163 @@
+# Haystack object store. Start everything with:
+#   docker compose up -d --build --wait
+name: haystack
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: nginx
+    ports: ["8080:8080"]
+    volumes: ["./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on:
+      app: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 64m
+    networks: [haystack_net]
+
+  app:
+    build: {context: ., dockerfile: cmd/app/Dockerfile}
+    container_name: app
+    environment:
+      DATABASE_URL: postgres://haystack:haystack@directory:5432/haystack?sslmode=disable
+      CACHE_ADDR: cache1:6379
+      DIRCACHE_ADDR: dir_cache:6379
+      STORE_URLS: http://store1:9001,http://store2:9002
+    depends_on:
+      directory: {condition: service_healthy}
+      cache1: {condition: service_healthy}
+      dir_cache: {condition: service_healthy}
+      store1: {condition: service_healthy}
+      store2: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "app", "-healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+    networks: [haystack_net]
+
+  cache1:   # photo cache (the node the checker kills)
+    image: redis:8-alpine
+    container_name: cache1
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 320m
+    networks: [haystack_net]
+
+  dir_cache:   # directory cache
+    image: redis:8-alpine
+    container_name: dir_cache
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 128m
+    networks: [haystack_net]
+
+  directory:   # PostgreSQL: photo -> volume/cookie, volumes -> replicas, pending_repairs
+    image: postgres:16-alpine
+    container_name: directory
+    environment:
+      POSTGRES_USER: haystack
+      POSTGRES_PASSWORD: haystack
+      POSTGRES_DB: haystack
+    volumes:
+      - directory_data:/var/lib/postgresql/data
+      - ./directory/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # -h 127.0.0.1 forces TCP, so it only succeeds after init.sql has run
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U haystack -d haystack"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    mem_limit: 256m
+    networks: [haystack_net]
+
+  store1:
+    build: {context: ., dockerfile: cmd/store/Dockerfile}
+    container_name: store1
+    environment: {LISTEN: ":9001", DATA_DIR: /hay}
+    volumes: ["store1_data:/hay"]
+    healthcheck:
+      test: ["CMD", "store", "-healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    mem_limit: 256m
+    networks: [haystack_net]
+
+  store2:
+    build: {context: ., dockerfile: cmd/store/Dockerfile}
+    container_name: store2
+    environment: {LISTEN: ":9002", DATA_DIR: /hay}   # 9002 matches the replica URL seeded in directory/init.sql
+    volumes: ["store2_data:/hay"]
+    healthcheck:
+      test: ["CMD", "store", "-healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    mem_limit: 256m
+    networks: [haystack_net]
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=2h
+    ports: ["9090:9090"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+    networks: [haystack_net]
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/haystack.json
+    ports: ["3000:3000"]
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      prometheus: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    mem_limit: 256m
+    networks: [haystack_net]
+
+networks:
+  haystack_net:
+    name: haystack_net   # fixed name: haystack.env and the test scripts refer to it
+
+volumes:
+  directory_data:
+  store1_data:
+  store2_data:
+  prometheus_data:
+  grafana_data:

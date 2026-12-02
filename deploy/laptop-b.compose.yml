@@ -1,0 +1,16 @@
+# Laptop B runs only store2 (its own container, volume and network namespace).
+#   docker compose -f deploy/laptop-b.compose.yml up -d --build --wait     (run from the repo root)
+services:
+  store2:
+    build: {context: .., dockerfile: cmd/store/Dockerfile}
+    container_name: store2
+    environment: {LISTEN: ":9002", DATA_DIR: /hay}
+    ports: ["9002:9002"]
+    volumes: ["store2_data:/hay"]
+    healthcheck:
+      test: ["CMD", "store", "-healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+volumes:
+  store2_data:
