@@ -1,0 +1,103 @@
+{
+ "start": 1796258463.310689,
+ "end": 1796258521.181212,
+ "events": [
+  [
+   1796258463.3107116,
+   "seed"
+  ],
+  [
+   1796258468.0401683,
+   "1. store killed and restarted: start"
+  ],
+  [
+   1796258468.1612635,
+   "store1 killed"
+  ],
+  [
+   1796258474.215571,
+   "photo uploaded while store down (W>=1)"
+  ],
+  [
+   1796258474.3785915,
+   "store1 restarted"
+  ],
+  [
+   1796258477.4823716,
+   "store1 healthy again"
+  ],
+  [
+   1796258477.484453,
+   "repairs replayed"
+  ],
+  [
+   1796258481.0131857,
+   "cache cleared, killing store2 so only the recovered store can answer"
+  ],
+  [
+   1796258485.48127,
+   "1. store killed and restarted: end"
+  ],
+  [
+   1796258485.4813008,
+   "2. cache killed: start"
+  ],
+  [
+   1796258485.6097903,
+   "cache killed"
+  ],
+  [
+   1796258494.944808,
+   "cache restarted"
+  ],
+  [
+   1796258497.9449909,
+   "2. cache killed: end"
+  ],
+  [
+   1796258497.9450235,
+   "3. front end <-> store partition: start"
+  ],
+  [
+   1796258498.0411687,
+   "store1 cut off the network"
+  ],
+  [
+   1796258509.0621963,
+   "photo uploaded during partition"
+  ],
+  [
+   1796258509.1428576,
+   "network healed"
+  ],
+  [
+   1796258509.168473,
+   "repairs replayed"
+  ],
+  [
+   1796258512.587127,
+   "cache cleared, killing store2 so only the recovered store can answer"
+  ],
+  [
+   1796258517.1493347,
+   "3. front end <-> store partition: end"
+  ]
+ ],
+ "results": [
+  {
+   "test": "1. store killed and restarted",
+   "passed": true,
+   "client_read_errors": 0
+  },
+  {
+   "test": "2. cache killed",
+   "passed": true,
+   "client_read_errors": 0
+  },
+  {
+   "test": "3. front end <-> store partition",
+   "passed": true,
+   "client_read_errors": 0
+  }
+ ]
+}
